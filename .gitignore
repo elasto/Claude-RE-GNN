@@ -1,0 +1,8 @@
+expe/
+*.cpython-*.pyc
+__pycache__/
+*.pkl
+*.html
+lightning_logs/
+checkpoints/
+*.ckpt

@@ -1,0 +1,9 @@
+torch
+torch_geometric
+e3nn
+lightning[pytorch-extra]
+omegaconf
+scipy
+ase
+numpy
+tensorboard

@@ -1,0 +1,100 @@
+# Lightning version of Luca_T_code, hyper-parameters of RE-GNN's config_shiba_3_lin.yaml.
+#
+#   python src/main.py -c config/config_shiba_3_lin.yaml fit
+#
+# Environment variables (all optional):
+#   STORE      dataset root, contains raw/ (default /scratch/marradil/Shiba/)
+#   LOGDIR     tensorboard logs (default ./logs)
+#   SAVE_MODEL checkpoint directory (default ./models)
+#   SLURM_GPUS_ON_NODE, SLURM_NNODES   devices / nodes (default 1 / 1)
+#
+# Not carried over from RE-GNN (no effect in Luca_T): edge_thr, masked_loss, basis_RB, start_RB, splitting_ratios
+# (Luca_T uses the fixed Shiba split: files 1..n_train -> train, 401..500 -> test).
+
+fit: &base
+    seed_everything: 1738
+
+    data:
+        class_path: data.datamodule.ShibaDataModule
+        init_args:
+            root: ${oc.env:STORE,/scratch/marradil/Shiba/}
+            n_train: 400
+            batch_size: 4
+            num_workers: 2
+            prefetch_factor: 2
+            e_pot: 'IS'
+            r_c: 2.0
+            IS: False
+            listTimesIdx: 10
+            target_indices:
+            eval_train: True
+
+    model:
+        class_path: training.se3_module.SEModule
+        init_args:
+            number_channels: 8
+            max_l: 3
+            se_conv_blocks: 8
+            sh_lmax: 3
+            readout: 'lin_A+B'
+            number_RB: 10
+            end_RB: 2.0
+            BN: True
+            bn_momentum: 0.5
+            MLPsize: [16]
+            dropout_p: 0.3
+            e_pot_node_feat: True
+            deltaR_node_feat: False
+            skip_input: True
+            lr: 1.e-2
+            beta1: 0.9
+            beta2: 0.999
+            weight_decay: 0.0
+            scheduler_gamma: 0.5
+            scheduler_milestones: [0.1, 0.2]
+            type_particles: 2
+
+    trainer:
+        default_root_dir: ${oc.env:LOGDIR,logs}
+        enable_progress_bar: True
+        devices: ${oc.decode:${oc.env:SLURM_GPUS_ON_NODE,1}}
+        num_nodes: ${oc.decode:${oc.env:SLURM_NNODES,1}}
+        accelerator: 'auto'
+        strategy: 'auto'   # a NaN guard returns None from training_step, which DDP does not support
+        fast_dev_run: False
+        num_sanity_val_steps: 0
+        check_val_every_n_epoch: 1
+        precision: '32-true'
+        accumulate_grad_batches: 1
+        gradient_clip_val: 1.0
+        gradient_clip_algorithm: 'norm'
+        enable_checkpointing: True
+        enable_model_summary: True
+        benchmark: False
+        detect_anomaly: False
+        log_every_n_steps: 300
+        max_epochs: 100
+        logger:
+            class_path: lightning.pytorch.loggers.tensorboard.TensorBoardLogger
+            init_args:
+                save_dir: ${oc.env:LOGDIR,logs}
+                name: Shiba_log
+                version: shiba_dev
+                log_graph: False
+        callbacks:
+            - class_path: lightning.pytorch.callbacks.LearningRateMonitor
+              init_args:
+                  logging_interval: 'epoch'
+            - class_path: lightning.pytorch.callbacks.ModelSummary
+              init_args:
+                  max_depth: 2
+            - class_path: lightning.pytorch.callbacks.ModelCheckpoint
+              init_args:
+                  monitor: 'val_loss'
+                  mode: 'min'
+                  save_top_k: 1
+                  filename: 'best-{epoch}'
+                  dirpath: ${oc.env:SAVE_MODEL,models}
+
+validate: *base
+test: *base
